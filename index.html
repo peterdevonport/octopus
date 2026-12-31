@@ -166,6 +166,17 @@
 
         <!-- Credentials Grid -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- Hidden username field so Google Password Manager pairs cleanly with the API key -->
+          <input
+            type="text"
+            name="username"
+            value="octopus-api"
+            autocomplete="username"
+            readonly
+            tabindex="-1"
+            aria-hidden="true"
+            class="sr-only"
+          />
           <div>
             <label for="apiKey" class="block text-xs font-semibold uppercase tracking-wider text-octo-muted mb-1.5">
               API Key
@@ -173,6 +184,7 @@
             <div class="relative">
               <input
                 id="apiKey"
+                name="password"
                 type="password"
                 placeholder="sk_live_..."
                 required
