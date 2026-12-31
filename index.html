@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Octopus Energy 2026 Usage &amp; Day/Night Splitter</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js for monthly breakdown chart -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            octo: {
+              deep: '#10002b',
+              dark: '#180048',
+              card: '#1f0b4a',
+              pink: '#e053a1',
+              cyan: '#00e5ff',
+              mint: '#60f0c8',
+              muted: '#b8a9d9'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background: radial-gradient(circle at top right, #240b59 0%, #10002b 45%, #09001a 100%);
+      color: #f3f0fa;
+      min-height: 100vh;
+    }
+    .glass-card {
+      background: rgba(24, 0, 72, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(12px);
+    }
+    .octo-input {
+      background: rgba(16, 0, 43, 0.85);
+      border: 1px solid rgba(184, 169, 217, 0.25);
+      color: #ffffff;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .octo-input:focus {
+      outline: none;
+      border-color: #e053a1;
+      box-shadow: 0 0 0 3px rgba(224, 83, 161, 0.25);
+    }
+    .octo-btn-primary {
+      background: linear-gradient(135deg, #e053a1 0%, #9b2fae 100%);
+      transition: transform 0.15s ease, box-shadow 0.2s ease, opacity 0.2s;
+    }
+    .octo-btn-primary:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 24px rgba(224, 83, 161, 0.35);
+    }
+    .octo-btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    /* Custom scrollbar for preview table */
+    .table-scroll::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .table-scroll::-webkit-scrollbar-track {
+      background: rgba(16, 0, 43, 0.5);
+      border-radius: 8px;
+    }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: rgba(224, 83, 161, 0.5);
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-octo-pink selection:text-white">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+    <!-- Header -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-2">
+      <div class="flex items-center gap-3.5">
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-octo-pink to-indigo-600 flex items-center justify-center shadow-lg shadow-octo-pink/25 shrink-0">
+          <!-- Minimalist lightning / octopus spark SVG -->
+          <svg class="w-7 h-7 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            Octopus Energy <span class="text-octo-pink">2026</span> Usage &amp; Day/Night Splitter
+          </h1>
+          <p class="text-sm text-octo-muted mt-0.5">
+            Direct REST API fetcher for half-hourly (30-min) consumption, instant Day/Night split &amp; CSV export.
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          Client-Side Only (No Data Stored)
+        </span>
+      </div>
+    </header>
+
+    <!-- Status / Error Message Box -->
+    <div id="messageBox" class="hidden rounded-2xl p-4 text-sm border transition-all" role="alert">
+      <div class="flex items-start gap-3">
+        <div id="messageIcon" class="shrink-0 mt-0.5"></div>
+        <div class="flex-1 min-w-0">
+          <p id="messageTitle" class="font-semibold"></p>
+          <p id="messageBody" class="mt-0.5 opacity-90 break-words"></p>
+        </div>
+        <button id="dismissMsgBtn" type="button" class="text-current opacity-60 hover:opacity-100 p-1 rounded-lg" aria-label="Dismiss message">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Input Configuration Card -->
+    <section class="glass-card rounded-3xl p-5 sm:p-7 shadow-2xl">
+      <form id="fetchForm" class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-white/10 pb-4">
+          <div>
+            <h2 class="text-lg font-bold text-white">1. API Credentials &amp; Date Range</h2>
+            <p class="text-xs text-octo-muted mt-0.5">
+              Find your API Key, MPAN/MPRN, and Meter Serial Number in your Octopus Energy portal under
+              <a href="https://octopus.energy/dashboard/new/accounts/personal-details/api-access" target="_blank" rel="noopener noreferrer" class="text-octo-cyan hover:underline font-medium">
+                Account &rarr; Developer Settings
+              </a>.
+            </p>
+          </div>
+
+          <!-- Prominent Electricity / Gas Toggle Switch -->
+          <div class="inline-flex p-1 rounded-2xl bg-octo-deep/90 border border-white/15 shrink-0 self-start sm:self-auto" role="group" aria-label="Fuel type selector">
+            <button
+              type="button"
+              id="fuelElecBtn"
+              data-fuel="electricity"
+              class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all bg-gradient-to-r from-octo-pink to-purple-600 text-white shadow-md"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+              </svg>
+              Electricity
+            </button>
+            <button
+              type="button"
+              id="fuelGasBtn"
+              data-fuel="gas"
+              class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all text-octo-muted hover:text-white"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+              </svg>
+              Gas
+            </button>
+          </div>
+        </div>
+
+        <!-- Credentials Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label for="apiKey" class="block text-xs font-semibold uppercase tracking-wider text-octo-muted mb-1.5">
+              API Key
+            </label>
+            <div class="relative">
+              <input
+                id="apiKey"
+                type="password"
+                placeholder="sk_live_..."
+                required
+                autocomplete="current-password"
+                class="octo-input w-full rounded-xl px-4 py-3 pr-11 text-sm font-mono"
+              />
+              <button
+                id="toggleKeyBtn"
+                type="button"
+                class="absolute inset-y-0 right-0 flex items-center px-3 text-octo-muted hover:text-white transition"
+                aria-label="Toggle API key visibility"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label id="meterIdLabel" for="mpan" class="block text-xs font-semibold uppercase tracking-wider text-octo-muted mb-1.5">
+              MPAN (13-digit)
+            </label>
+            <input
+              id="mpan"
+              type="text"
+              placeholder="e.g. 1200001234567"
+              required
+              autocomplete="on"
+              class="octo-input w-full rounded-xl px-4 py-3 text-sm font-mono"
+            />
+          </div>
+
+          <div>
+            <label for="serial" class="block text-xs font-semibold uppercase tracking-wider text-octo-muted mb-1.5">
+              Meter Serial Number
+            </label>
+            <input
+              id="serial"
+              type="text"
+              placeholder="e.g. 20L1234567"
+              required
+              autocomplete="on"
+              class="octo-input w-full rounded-xl px-4 py-3 text-sm font-mono"
+            />
+          </div>
+        </div>
+
+        <!-- Dates & Night Window Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-2">
+          <!-- Dates -->
+          <div class="lg:col-span-5 grid grid-cols-2 gap-3">
+            <div>
+              <label for="startDate" class="block text-xs font-semibold uppercase tracking-wider text-octo-muted mb-1.5">
+                Start Date (UTC)
+              </label>
+              <input
+                id="startDate"
+                type="date"
+                value="2026-01-01"
+                required
+                class="octo-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label for="endDate" class="block text-xs font-semibold uppercase tracking-wider text-octo-muted mb-1.5">
+                End Date (UTC)
+              </label>
+              <input
+                id="endDate"
+                type="date"
+                value="2026-12-31"
+                required
+                class="octo-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono"
+              />
+            </div>
+          </div>
+
+          <!-- Night / Off-Peak Window (Electricity Only) -->
+          <div id="elecControlsPanel" class="lg:col-span-7 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-semibold uppercase tracking-wider text-octo-muted">
+                Night / Off-Peak Window (UTC/GMT)
+              </label>
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  data-preset="e7"
+                  class="preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-octo-cyan/15 text-octo-cyan border border-octo-cyan/30 hover:bg-octo-cyan/25 transition"
+                >
+                  Economy 7 (00:30–07:30)
+                </button>
+                <button
+                  type="button"
+                  data-preset="go"
+                  class="preset-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-octo-pink/15 text-pink-200 border border-octo-pink/30 hover:bg-octo-pink/25 transition"
+                >
+                  Octopus Go (00:30–05:30)
+                </button>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-octo-muted w-10 shrink-0">From</span>
+                <input
+                  id="nightStart"
+                  type="time"
+                  value="00:30"
+                  class="octo-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono"
+                />
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-octo-muted w-10 shrink-0">To</span>
+                <input
+                  id="nightEnd"
+                  type="time"
+                  value="05:30"
+                  class="octo-input w-full rounded-xl px-3.5 py-2.5 text-sm font-mono"
+                />
+              </div>
+            </div>
+            <p class="text-[11px] text-octo-muted">
+              Changing the off-peak window recalculates your Day/Night split instantaneously without re-fetching. Windows crossing midnight (e.g. 23:30–05:30) are supported.
+            </p>
+          </div>
+
+          <!-- Gas Unit Conversion Controls (Gas Only) -->
+          <div id="gasControlsPanel" class="hidden lg:col-span-7 space-y-2">
+            <label for="gasUnitMode" class="block text-xs font-semibold uppercase tracking-wider text-octo-muted">
+              Gas Meter Unit Conversion
+            </label>
+            <select
+              id="gasUnitMode"
+              class="octo-input w-full rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer"
+            >
+              <option value="smets2">SMETS2 (m³ → convert to kWh using × 11.2205)</option>
+              <option value="raw">SMETS1 / Raw (already kWh or raw m³)</option>
+            </select>
+            <p class="text-[11px] text-octo-muted">
+              Standard UK gas formula: <code class="text-amber-300 font-mono">m³ × 1.02264 × 39.5 ÷ 3.6 ≈ m³ × 11.2205</code>. Switching updates totals and charts instantaneously.
+            </p>
+          </div>
+        </div>
+
+        <!-- Privacy Note & Submit -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-white/10">
+          <p class="text-xs text-octo-muted max-w-2xl leading-relaxed">
+            <strong class="text-white/90">Privacy note:</strong> Your API key is used solely for HTTP Basic Auth directly from your browser to
+            <code class="text-octo-cyan/90 font-mono">api.octopus.energy</code> (username = API key, password = blank). It is never stored, logged, or sent anywhere else.
+          </p>
+          <button
+            id="fetchBtn"
+            type="submit"
+            class="octo-btn-primary px-6 py-3 rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2 shrink-0 shadow-lg"
+          >
+            <svg id="fetchSpinner" class="hidden w-4 h-4 animate-spin text-white" viewBox="0 0 24 24" fill="none">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+            <span id="fetchBtnText">Fetch Data from Octopus API</span>
+          </button>
+        </div>
+        <div id="loadingBarContainer" class="hidden pt-2">
+          <div class="flex justify-between text-xs text-octo-muted mb-1">
+            <span id="loadingBarLabel">Fetching half-hourly data...</span>
+            <span id="loadingBarCount">0 readings</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-octo-deep overflow-hidden border border-white/10">
+            <div id="loadingBarFill" class="h-full bg-gradient-to-r from-octo-pink via-purple-400 to-octo-cyan transition-all duration-300" style="width: 15%"></div>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- Results Section (Hidden until data is loaded) -->
+    <div id="resultsSection" class="hidden space-y-6">
+      <!-- KPI Summary Cards -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Total kWh -->
+        <div class="glass-card rounded-2xl p-5 relative overflow-hidden">
+          <div class="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
+          <p id="kpiTotalLabel" class="text-xs font-semibold uppercase tracking-wider text-octo-muted">Total Consumption</p>
+          <p id="kpiTotal" class="text-3xl font-extrabold text-white mt-2">0.00 <span class="text-base font-medium text-octo-muted">kWh</span></p>
+          <p id="kpiDateRange" class="text-xs text-octo-muted mt-2">—</p>
+        </div>
+
+        <!-- Card 2: Day (Elec) / Raw Units (Gas) -->
+        <div id="kpiCard2" class="glass-card rounded-2xl p-5 border-l-4 border-l-octo-pink relative overflow-hidden">
+          <div class="flex items-center justify-between">
+            <p id="kpiCard2Label" class="text-xs font-semibold uppercase tracking-wider text-pink-200">Day (Peak) Usage</p>
+            <span id="kpiDayPct" class="px-2 py-0.5 rounded-full text-xs font-bold bg-octo-pink/20 text-pink-200">0.0%</span>
+          </div>
+          <p id="kpiDay" class="text-3xl font-extrabold text-white mt-2">0.00 <span class="text-base font-medium text-octo-muted">kWh</span></p>
+          <p id="kpiCard2Sub" class="text-xs text-octo-muted mt-2">Outside selected off-peak window</p>
+        </div>
+
+        <!-- Card 3: Night (Elec) / Daily Average (Gas) -->
+        <div id="kpiCard3" class="glass-card rounded-2xl p-5 border-l-4 border-l-octo-cyan relative overflow-hidden">
+          <div class="flex items-center justify-between">
+            <p id="kpiCard3Label" class="text-xs font-semibold uppercase tracking-wider text-cyan-200">Night (Off-Peak)</p>
+            <span id="kpiNightPct" class="px-2 py-0.5 rounded-full text-xs font-bold bg-octo-cyan/20 text-cyan-200">0.0%</span>
+          </div>
+          <p id="kpiNight" class="text-3xl font-extrabold text-white mt-2">0.00 <span class="text-base font-medium text-octo-muted">kWh</span></p>
+          <p id="kpiWindowLabel" class="text-xs text-octo-muted mt-2">Window: 00:30–05:30 UTC</p>
+        </div>
+
+        <!-- Readings Count -->
+        <div class="glass-card rounded-2xl p-5 relative overflow-hidden">
+          <p class="text-xs font-semibold uppercase tracking-wider text-octo-muted">30-Min Readings</p>
+          <p id="kpiCount" class="text-3xl font-extrabold text-white mt-2">0</p>
+          <p class="text-xs text-octo-muted mt-2">Half-hourly smart meter intervals</p>
+        </div>
+      </section>
+
+      <!-- Visual Ratio Bar (Electricity Only) -->
+      <section id="ratioBarSection" class="glass-card rounded-2xl p-5">
+        <div class="flex items-center justify-between text-xs font-semibold mb-2">
+          <span class="text-pink-200 flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-sm bg-octo-pink"></span> Day: <span id="barDayLabel">0%</span>
+          </span>
+          <span class="text-cyan-200 flex items-center gap-1.5">
+            Night: <span id="barNightLabel">0%</span> <span class="w-2.5 h-2.5 rounded-sm bg-octo-cyan"></span>
+          </span>
+        </div>
+        <div class="w-full h-4 rounded-full bg-octo-deep overflow-hidden flex border border-white/10">
+          <div id="barDay" class="h-full bg-gradient-to-r from-octo-pink to-pink-400 transition-all duration-300" style="width: 50%"></div>
+          <div id="barNight" class="h-full bg-gradient-to-r from-cyan-400 to-octo-cyan transition-all duration-300" style="width: 50%"></div>
+        </div>
+      </section>
+
+      <!-- Monthly Chart & Export Row -->
+      <section class="glass-card rounded-3xl p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+          <div>
+            <h2 id="chartTitle" class="text-lg font-bold text-white">Monthly Day vs Night Breakdown (2026)</h2>
+            <p id="chartSubtitle" class="text-xs text-octo-muted mt-0.5">Aggregated kWh per month based on your current off-peak window (UTC).</p>
+          </div>
+          <button
+            id="downloadCsvBtn"
+            type="button"
+            class="px-5 py-2.5 rounded-xl text-sm font-bold bg-octo-cyan text-octo-deep hover:bg-cyan-300 transition flex items-center justify-center gap-2 shadow-lg shadow-octo-cyan/20 shrink-0"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            Download Full CSV
+          </button>
+        </div>
+        <div class="relative w-full h-72 sm:h-80">
+          <canvas id="monthlyChart"></canvas>
+        </div>
+      </section>
+
+      <!-- Data Preview Table (First 50 Rows) -->
+      <section class="glass-card rounded-3xl p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-white">Data Preview</h2>
+            <p class="text-xs text-octo-muted mt-0.5">Showing the first <span id="previewCount">50</span> half-hourly readings. Download the full CSV for all records.</p>
+          </div>
+        </div>
+        <div class="table-scroll overflow-x-auto rounded-2xl border border-white/10">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr id="previewTableHead" class="bg-octo-deep/90 text-xs uppercase tracking-wider text-octo-muted">
+                <th class="px-4 py-3 font-semibold">interval_start (UTC)</th>
+                <th class="px-4 py-3 font-semibold">interval_end (UTC)</th>
+                <th class="px-4 py-3 font-semibold text-right">consumption (kWh)</th>
+                <th class="px-4 py-3 font-semibold text-center">Period</th>
+              </tr>
+            </thead>
+            <tbody id="previewTableBody" class="divide-y divide-white/5 font-mono text-xs sm:text-sm">
+              <!-- Populated via JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Footer -->
+    <footer class="text-center text-xs text-octo-muted/70 pt-4 pb-6">
+      Unofficial utility using the public Octopus Energy REST API (<code class="font-mono">api.octopus.energy/v1/</code>). Not affiliated with Octopus Energy.
+    </footer>
+  </div>
+
+  <script>
+    // --- Application State ---
+    let fuelType = 'electricity'; // 'electricity' | 'gas'
+    let rawReadings = []; // Array of { interval_start, interval_end, consumption }
+    let monthlyChartInstance = null;
+
+    // Standard UK Gas Conversion Factor: 1.02264 (volume correction) * 39.5 (calorific value) / 3.6
+    const GAS_M3_TO_KWH = (1.02264 * 39.5) / 3.6; // ≈ 11.2206
+
+    // LocalStorage keys for saving meter IDs per fuel type (API key is never stored)
+    const METER_STORAGE_KEY = 'octopus_splitter_meters_v1';
+
+    function loadSavedMeters() {
+      try {
+        const raw = localStorage.getItem(METER_STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {
+        console.warn('Unable to read saved meter IDs:', e);
+      }
+      return {
+        electricity: { id: '', serial: '' },
+        gas: { id: '', serial: '' }
+      };
+    }
+
+    function saveCurrentMeter() {
+      try {
+        const meters = loadSavedMeters();
+        meters[fuelType] = {
+          id: mpanInput.value.trim(),
+          serial: serialInput.value.trim()
+        };
+        localStorage.setItem(METER_STORAGE_KEY, JSON.stringify(meters));
+      } catch (e) {
+        console.warn('Unable to save meter IDs:', e);
+      }
+    }
+
+    function populateMeterInputs(type) {
+      const meters = loadSavedMeters();
+      const entry = meters[type] || { id: '', serial: '' };
+      mpanInput.value = entry.id || '';
+      serialInput.value = entry.serial || '';
+    }
+
+    // --- DOM Elements ---
+    const fetchForm = document.getElementById('fetchForm');
+    const fuelElecBtn = document.getElementById('fuelElecBtn');
+    const fuelGasBtn = document.getElementById('fuelGasBtn');
+    const meterIdLabel = document.getElementById('meterIdLabel');
+    const elecControlsPanel = document.getElementById('elecControlsPanel');
+    const gasControlsPanel = document.getElementById('gasControlsPanel');
+    const gasUnitMode = document.getElementById('gasUnitMode');
+    const ratioBarSection = document.getElementById('ratioBarSection');
+    const loadingBarContainer = document.getElementById('loadingBarContainer');
+    const loadingBarLabel = document.getElementById('loadingBarLabel');
+    const loadingBarCount = document.getElementById('loadingBarCount');
+    const loadingBarFill = document.getElementById('loadingBarFill');
+
+    const apiKeyInput = document.getElementById('apiKey');
+    const mpanInput = document.getElementById('mpan');
+    const serialInput = document.getElementById('serial');
+    const startDateInput = document.getElementById('startDate');
+    const endDateInput = document.getElementById('endDate');
+    const nightStartInput = document.getElementById('nightStart');
+    const nightEndInput = document.getElementById('nightEnd');
+    const toggleKeyBtn = document.getElementById('toggleKeyBtn');
+    const fetchBtn = document.getElementById('fetchBtn');
+    const fetchBtnText = document.getElementById('fetchBtnText');
+    const fetchSpinner = document.getElementById('fetchSpinner');
+    const resultsSection = document.getElementById('resultsSection');
+    const downloadCsvBtn = document.getElementById('downloadCsvBtn');
+
+    // Message box elements
+    const messageBox = document.getElementById('messageBox');
+    const messageIcon = document.getElementById('messageIcon');
+    const messageTitle = document.getElementById('messageTitle');
+    const messageBody = document.getElementById('messageBody');
+    const dismissMsgBtn = document.getElementById('dismissMsgBtn');
+
+    // --- Helper Functions ---
+
+    function showMessage(type, title, body) {
+      messageBox.classList.remove('hidden', 'bg-red-500/15', 'border-red-500/40', 'text-red-200', 'bg-emerald-500/15', 'border-emerald-500/40', 'text-emerald-200', 'bg-cyan-500/15', 'border-cyan-500/40', 'text-cyan-100');
+      if (type === 'error') {
+        messageBox.classList.add('bg-red-500/15', 'border-red-500/40', 'text-red-200');
+        messageIcon.innerHTML = `<svg class="w-5 h-5 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
+      } else if (type === 'success') {
+        messageBox.classList.add('bg-emerald-500/15', 'border-emerald-500/40', 'text-emerald-200');
+        messageIcon.innerHTML = `<svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
+      } else {
+        messageBox.classList.add('bg-cyan-500/15', 'border-cyan-500/40', 'text-cyan-100');
+        messageIcon.innerHTML = `<svg class="w-5 h-5 text-octo-cyan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`;
+      }
+      messageTitle.textContent = title;
+      messageBody.textContent = body;
+    }
+
+    function hideMessage() {
+      messageBox.classList.add('hidden');
+    }
+
+    dismissMsgBtn.addEventListener('click', hideMessage);
+
+    // Toggle API key visibility
+    toggleKeyBtn.addEventListener('click', () => {
+      const isPassword = apiKeyInput.type === 'password';
+      apiKeyInput.type = isPassword ? 'text' : 'password';
+    });
+
+    // Night window presets
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.preset === 'e7') {
+          nightStartInput.value = '00:30';
+          nightEndInput.value = '07:30';
+        } else if (btn.dataset.preset === 'go') {
+          nightStartInput.value = '00:30';
+          nightEndInput.value = '05:30';
+        }
+        if (rawReadings.length > 0) {
+          processAndRenderData();
+        }
+      });
+    });
+
+    // Recalculate dynamically on time change without re-fetching
+    nightStartInput.addEventListener('input', () => {
+      if (rawReadings.length > 0 && fuelType === 'electricity') processAndRenderData();
+    });
+    nightEndInput.addEventListener('input', () => {
+      if (rawReadings.length > 0 && fuelType === 'electricity') processAndRenderData();
+    });
+
+    // Gas unit conversion toggle
+    gasUnitMode.addEventListener('change', () => {
+      if (rawReadings.length > 0 && fuelType === 'gas') processAndRenderData();
+    });
+
+    // Save meter IDs as user types (API key is intentionally never saved)
+    mpanInput.addEventListener('input', saveCurrentMeter);
+    serialInput.addEventListener('input', saveCurrentMeter);
+
+    // Fuel Type Switcher (Electricity | Gas)
+    function setFuelType(type) {
+      if (fuelType === type) return;
+      saveCurrentMeter();
+      fuelType = type;
+      rawReadings = [];
+      resultsSection.classList.add('hidden');
+      hideMessage();
+
+      if (fuelType === 'electricity') {
+        fuelElecBtn.className = 'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all bg-gradient-to-r from-octo-pink to-purple-600 text-white shadow-md';
+        fuelGasBtn.className = 'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all text-octo-muted hover:text-white';
+        meterIdLabel.textContent = 'MPAN (13-digit)';
+        mpanInput.placeholder = 'e.g. 1200001234567';
+        elecControlsPanel.classList.remove('hidden');
+        gasControlsPanel.classList.add('hidden');
+      } else {
+        fuelGasBtn.className = 'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all bg-gradient-to-r from-amber-500 to-orange-500 text-octo-deep shadow-md';
+        fuelElecBtn.className = 'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all text-octo-muted hover:text-white';
+        meterIdLabel.textContent = 'MPRN (6–10 digit)';
+        mpanInput.placeholder = 'e.g. 1234567890';
+        elecControlsPanel.classList.add('hidden');
+        gasControlsPanel.classList.remove('hidden');
+      }
+
+      populateMeterInputs(fuelType);
+    }
+
+    fuelElecBtn.addEventListener('click', () => setFuelType('electricity'));
+    fuelGasBtn.addEventListener('click', () => setFuelType('gas'));
+
+    // Restore saved meter IDs on initial load
+    populateMeterInputs(fuelType);
+
+    /**
+     * Converts "HH:MM" string to minutes since midnight (0 - 1439).
+     */
+    function timeToMinutes(timeStr) {
+      const [h, m] = timeStr.split(':').map(Number);
+      return (h * 60) + m;
+    }
+
+    /**
+     * Determines if a given UTC ISO interval_start falls inside [nightStart, nightEnd).
+     * Properly handles windows that cross midnight (e.g. 23:30 to 05:30).
+     */
+    function isNightPeriod(isoStart, startMins, endMins) {
+      const date = new Date(isoStart);
+      const mins = (date.getUTCHours() * 60) + date.getUTCMinutes();
+      if (startMins === endMins) return false;
+      if (startMins < endMins) {
+        return mins >= startMins && mins < endMins;
+      } else {
+        // Crosses midnight
+        return mins >= startMins || mins < endMins;
+      }
+    }
+
+    function setLoadingState(loading, text = 'Fetch Data from Octopus API') {
+      fetchBtn.disabled = loading;
+      fetchBtnText.textContent = text;
+      fetchSpinner.classList.toggle('hidden', !loading);
+    }
+
+    // --- API Fetching Logic (with Pagination) ---
+    fetchForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideMessage();
+
+      const apiKey = apiKeyInput.value.trim();
+      const mpan = mpanInput.value.trim();
+      const serial = serialInput.value.trim();
+      const startDate = startDateInput.value;
+      const endDate = endDateInput.value;
+
+      if (!apiKey || !mpan || !serial) {
+        showMessage('error', 'Missing Credentials', `Please enter your API Key, ${fuelType === 'gas' ? 'MPRN' : 'MPAN'}, and Meter Serial Number.`);
+        return;
+      }
+      if (startDate > endDate) {
+        showMessage('error', 'Invalid Date Range', 'Start Date must be earlier than or equal to End Date.');
+        return;
+      }
+
+      const authHeader = 'Basic ' + btoa(apiKey + ':');
+      const endpointSegment = fuelType === 'gas' ? 'gas-meter-points' : 'electricity-meter-points';
+      let nextUrl = `https://api.octopus.energy/v1/${endpointSegment}/${encodeURIComponent(mpan)}/meters/${encodeURIComponent(serial)}/consumption/?period_from=${startDate}T00:00:00Z&period_to=${endDate}T23:59:59Z&page_size=25000&order_by=period`;
+
+      const collected = [];
+      let page = 1;
+
+      setLoadingState(true, 'Connecting to Octopus API...');
+      loadingBarContainer.classList.remove('hidden');
+      loadingBarFill.style.width = '15%';
+      loadingBarLabel.textContent = `Connecting to Octopus ${fuelType === 'gas' ? 'Gas' : 'Electricity'} API...`;
+      loadingBarCount.textContent = '0 readings';
+
+      try {
+        while (nextUrl) {
+          setLoadingState(true, `Fetching page ${page} (${collected.length.toLocaleString()} readings)...`);
+          loadingBarLabel.textContent = `Fetching page ${page}...`;
+          loadingBarFill.style.width = `${Math.min(90, 15 + (page * 20))}%`;
+
+          const response = await fetch(nextUrl, {
+            method: 'GET',
+            headers: {
+              'Authorization': authHeader,
+              'Accept': 'application/json'
+            }
+          });
+
+          if (!response.ok) {
+            if (response.status === 401 || response.status === 403) {
+              throw new Error(`Authentication failed (HTTP ${response.status}). Please double-check your API Key (starts with sk_live_).`);
+            } else if (response.status === 404) {
+              const idName = fuelType === 'gas' ? 'MPRN' : 'MPAN';
+              throw new Error(`Meter not found (HTTP 404). Please verify your ${idName} and Meter Serial Number.`);
+            } else {
+              throw new Error(`Octopus API returned HTTP ${response.status}: ${response.statusText}`);
+            }
+          }
+
+          const data = await response.json();
+          if (Array.isArray(data.results)) {
+            collected.push(...data.results);
+            loadingBarCount.textContent = `${collected.length.toLocaleString()} readings`;
+          }
+
+          nextUrl = data.next || null;
+          page++;
+        }
+
+        loadingBarFill.style.width = '100%';
+
+        if (collected.length === 0) {
+          resultsSection.classList.add('hidden');
+          showMessage('info', 'No Readings Found', `No half-hourly consumption data was returned for ${startDate} to ${endDate}. Check that your smart meter is active and sending half-hourly readings.`);
+          return;
+        }
+
+        rawReadings = collected;
+        processAndRenderData();
+        resultsSection.classList.remove('hidden');
+        showMessage('success', 'Data Fetched Successfully', `Loaded ${rawReadings.length.toLocaleString()} half-hourly ${fuelType} intervals from Octopus Energy.`);
+
+        // Smooth scroll to results on mobile/smaller screens
+        resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (err) {
+        console.error(err);
+        const isNetworkError = err instanceof TypeError && err.message.toLowerCase().includes('fetch');
+        const msg = isNetworkError
+          ? 'Network or CORS error while reaching api.octopus.energy. Please check your internet connection or any browser extensions blocking cross-origin API requests.'
+          : err.message;
+        showMessage('error', 'Failed to Fetch Data', msg);
+      } finally {
+        setLoadingState(false, 'Fetch Data from Octopus API');
+        setTimeout(() => loadingBarContainer.classList.add('hidden'), 600);
+      }
+    });
+
+    // --- Data Processing & Rendering ---
+    function processAndRenderData() {
+      const kpiCard2 = document.getElementById('kpiCard2');
+      const kpiCard3 = document.getElementById('kpiCard3');
+      const previewHead = document.getElementById('previewTableHead');
+      const tbody = document.getElementById('previewTableBody');
+      const previewRows = rawReadings.slice(0, 50);
+      document.getElementById('previewCount').textContent = previewRows.length;
+      document.getElementById('kpiCount').textContent = rawReadings.length.toLocaleString();
+      document.getElementById('kpiDateRange').textContent = `${startDateInput.value} to ${endDateInput.value}`;
+
+      if (fuelType === 'gas') {
+        // --- GAS MODE ---
+        ratioBarSection.classList.add('hidden');
+        const convertM3 = gasUnitMode.value === 'smets2';
+        let totalRaw = 0;
+        let totalKwh = 0;
+        const monthlyKwh = new Array(12).fill(0);
+        const uniqueDays = new Set();
+
+        rawReadings.forEach(item => {
+          const rawVal = Number(item.consumption) || 0;
+          const kwhVal = convertM3 ? rawVal * GAS_M3_TO_KWH : rawVal;
+          const d = new Date(item.interval_start);
+          totalRaw += rawVal;
+          totalKwh += kwhVal;
+          monthlyKwh[d.getUTCMonth()] += kwhVal;
+          uniqueDays.add(item.interval_start.slice(0, 10));
+        });
+
+        const dailyAvg = uniqueDays.size > 0 ? totalKwh / uniqueDays.size : 0;
+
+        // Update KPI Cards for Gas
+        document.getElementById('kpiTotalLabel').textContent = 'Total Gas Usage';
+        document.getElementById('kpiTotal').innerHTML = `${totalKwh.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span class="text-base font-medium text-octo-muted">kWh</span>`;
+
+        kpiCard2.className = 'glass-card rounded-2xl p-5 border-l-4 border-l-amber-400 relative overflow-hidden';
+        document.getElementById('kpiCard2Label').className = 'text-xs font-semibold uppercase tracking-wider text-amber-200';
+        document.getElementById('kpiCard2Label').textContent = 'Raw Units';
+        document.getElementById('kpiDayPct').classList.add('hidden');
+        document.getElementById('kpiDay').innerHTML = `${totalRaw.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span class="text-base font-medium text-octo-muted">${convertM3 ? 'm³' : 'units'}</span>`;
+        document.getElementById('kpiCard2Sub').textContent = convertM3 ? 'Converted to kWh (× 11.2205)' : 'Unconverted SMETS1 / Raw value';
+
+        kpiCard3.className = 'glass-card rounded-2xl p-5 border-l-4 border-l-emerald-400 relative overflow-hidden';
+        document.getElementById('kpiCard3Label').className = 'text-xs font-semibold uppercase tracking-wider text-emerald-200';
+        document.getElementById('kpiCard3Label').textContent = 'Daily Average';
+        document.getElementById('kpiNightPct').classList.add('hidden');
+        document.getElementById('kpiNight').innerHTML = `${dailyAvg.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span class="text-base font-medium text-octo-muted">kWh/day</span>`;
+        document.getElementById('kpiWindowLabel').textContent = `Across ${uniqueDays.size} active day(s)`;
+
+        // Chart title & render
+        document.getElementById('chartTitle').textContent = 'Monthly Gas Consumption (2026)';
+        document.getElementById('chartSubtitle').textContent = convertM3
+          ? 'Estimated monthly kWh converted from SMETS2 m³ readings.'
+          : 'Monthly raw gas consumption values.';
+        renderGasChart(monthlyKwh);
+
+        // Preview table
+        previewHead.innerHTML = `
+          <th class="px-4 py-3 font-semibold">interval_start (UTC)</th>
+          <th class="px-4 py-3 font-semibold">interval_end (UTC)</th>
+          <th class="px-4 py-3 font-semibold text-right">raw_consumption (${convertM3 ? 'm³' : 'raw'})</th>
+          <th class="px-4 py-3 font-semibold text-right">consumption_kwh</th>
+        `;
+        tbody.innerHTML = previewRows.map(item => {
+          const rawVal = Number(item.consumption) || 0;
+          const kwhVal = convertM3 ? rawVal * GAS_M3_TO_KWH : rawVal;
+          return `
+            <tr class="hover:bg-white/5 transition-colors">
+              <td class="px-4 py-2.5 text-white/90 whitespace-nowrap">${item.interval_start}</td>
+              <td class="px-4 py-2.5 text-octo-muted whitespace-nowrap">${item.interval_end}</td>
+              <td class="px-4 py-2.5 text-right text-amber-200 whitespace-nowrap">${rawVal.toFixed(3)}</td>
+              <td class="px-4 py-2.5 text-right font-semibold text-white whitespace-nowrap">${kwhVal.toFixed(3)}</td>
+            </tr>
+          `;
+        }).join('');
+        return;
+      }
+
+      // --- ELECTRICITY MODE ---
+      ratioBarSection.classList.remove('hidden');
+      kpiCard2.className = 'glass-card rounded-2xl p-5 border-l-4 border-l-octo-pink relative overflow-hidden';
+      document.getElementById('kpiCard2Label').className = 'text-xs font-semibold uppercase tracking-wider text-pink-200';
+      document.getElementById('kpiCard2Label').textContent = 'Day (Peak) Usage';
+      document.getElementById('kpiDayPct').classList.remove('hidden');
+      document.getElementById('kpiCard2Sub').textContent = 'Outside selected off-peak window';
+
+      kpiCard3.className = 'glass-card rounded-2xl p-5 border-l-4 border-l-octo-cyan relative overflow-hidden';
+      document.getElementById('kpiCard3Label').className = 'text-xs font-semibold uppercase tracking-wider text-cyan-200';
+      document.getElementById('kpiCard3Label').textContent = 'Night (Off-Peak)';
+      document.getElementById('kpiNightPct').classList.remove('hidden');
+
+      document.getElementById('kpiTotalLabel').textContent = 'Total Consumption';
+      document.getElementById('chartTitle').textContent = 'Monthly Day vs Night Breakdown (2026)';
+      document.getElementById('chartSubtitle').textContent = 'Aggregated kWh per month based on your current off-peak window (UTC).';
+
+      previewHead.innerHTML = `
+        <th class="px-4 py-3 font-semibold">interval_start (UTC)</th>
+        <th class="px-4 py-3 font-semibold">interval_end (UTC)</th>
+        <th class="px-4 py-3 font-semibold text-right">consumption (kWh)</th>
+        <th class="px-4 py-3 font-semibold text-center">Period</th>
+      `;
+
+      const startStr = nightStartInput.value || '00:30';
+      const endStr = nightEndInput.value || '05:30';
+      const startMins = timeToMinutes(startStr);
+      const endMins = timeToMinutes(endStr);
+
+      let totalKwh = 0;
+      let dayKwh = 0;
+      let nightKwh = 0;
+
+      // Monthly buckets: 0 = Jan ... 11 = Dec
+      const monthlyDay = new Array(12).fill(0);
+      const monthlyNight = new Array(12).fill(0);
+
+      rawReadings.forEach(item => {
+        const consumption = Number(item.consumption) || 0;
+        const night = isNightPeriod(item.interval_start, startMins, endMins);
+        const d = new Date(item.interval_start);
+        const monthIdx = d.getUTCMonth();
+
+        totalKwh += consumption;
+        if (night) {
+          nightKwh += consumption;
+          monthlyNight[monthIdx] += consumption;
+        } else {
+          dayKwh += consumption;
+          monthlyDay[monthIdx] += consumption;
+        }
+      });
+
+      const dayPct = totalKwh > 0 ? (dayKwh / totalKwh) * 100 : 0;
+      const nightPct = totalKwh > 0 ? (nightKwh / totalKwh) * 100 : 0;
+
+      // Update KPI Cards
+      document.getElementById('kpiTotal').innerHTML = `${totalKwh.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span class="text-base font-medium text-octo-muted">kWh</span>`;
+      document.getElementById('kpiDay').innerHTML = `${dayKwh.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span class="text-base font-medium text-octo-muted">kWh</span>`;
+      document.getElementById('kpiNight').innerHTML = `${nightKwh.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <span class="text-base font-medium text-octo-muted">kWh</span>`;
+      document.getElementById('kpiDayPct').textContent = `${dayPct.toFixed(1)}%`;
+      document.getElementById('kpiNightPct').textContent = `${nightPct.toFixed(1)}%`;
+      document.getElementById('kpiWindowLabel').textContent = `Window: ${startStr}–${endStr} UTC`;
+
+      // Update Visual Ratio Bar
+      document.getElementById('barDay').style.width = `${dayPct}%`;
+      document.getElementById('barNight').style.width = `${nightPct}%`;
+      document.getElementById('barDayLabel').textContent = `${dayPct.toFixed(1)}%`;
+      document.getElementById('barNightLabel').textContent = `${nightPct.toFixed(1)}%`;
+
+      // Update Monthly Chart
+      renderChart(monthlyDay, monthlyNight);
+
+      // Update Preview Table (first 50 rows)
+      tbody.innerHTML = previewRows.map(item => {
+        const night = isNightPeriod(item.interval_start, startMins, endMins);
+        const badge = night
+          ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-sans font-semibold bg-octo-cyan/15 text-octo-cyan border border-octo-cyan/30">Night</span>`
+          : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-sans font-semibold bg-octo-pink/15 text-pink-200 border border-octo-pink/30">Day</span>`;
+
+        return `
+          <tr class="hover:bg-white/5 transition-colors">
+            <td class="px-4 py-2.5 text-white/90 whitespace-nowrap">${item.interval_start}</td>
+            <td class="px-4 py-2.5 text-octo-muted whitespace-nowrap">${item.interval_end}</td>
+            <td class="px-4 py-2.5 text-right font-semibold text-white whitespace-nowrap">${Number(item.consumption).toFixed(3)}</td>
+            <td class="px-4 py-2.5 text-center whitespace-nowrap">${badge}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderGasChart(monthlyKwh) {
+      const ctx = document.getElementById('monthlyChart').getContext('2d');
+      const labels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+      if (monthlyChartInstance) {
+        monthlyChartInstance.destroy();
+      }
+
+      monthlyChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Gas kWh',
+              data: monthlyKwh.map(v => Number(v.toFixed(2))),
+              backgroundColor: 'rgba(251, 191, 36, 0.85)',
+              hoverBackgroundColor: '#f59e0b',
+              borderRadius: { topLeft: 6, topRight: 6 }
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'top',
+              align: 'end',
+              labels: { color: '#e9e4f5', font: { family: 'Inter', size: 12, weight: '600' }, boxWidth: 12, usePointStyle: true, pointStyle: 'rectRounded' }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(16, 0, 43, 0.95)',
+              titleColor: '#ffffff',
+              bodyColor: '#e9e4f5',
+              borderColor: 'rgba(255,255,255,0.15)',
+              borderWidth: 1,
+              padding: 12
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: '#b8a9d9', font: { family: 'Inter', size: 12 } }
+            },
+            y: {
+              grid: { color: 'rgba(255, 255, 255, 0.07)' },
+              ticks: {
+                color: '#b8a9d9',
+                font: { family: 'Inter', size: 11 },
+                callback: (val) => `${val} kWh`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderChart(monthlyDay, monthlyNight) {
+      const ctx = document.getElementById('monthlyChart').getContext('2d');
+      const labels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+      if (monthlyChartInstance) {
+        monthlyChartInstance.destroy();
+      }
+
+      monthlyChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Day kWh',
+              data: monthlyDay.map(v => Number(v.toFixed(2))),
+              backgroundColor: 'rgba(224, 83, 161, 0.85)',
+              hoverBackgroundColor: '#e053a1',
+              borderRadius: { topLeft: 4, topRight: 4 },
+              stack: 'usage'
+            },
+            {
+              label: 'Night kWh',
+              data: monthlyNight.map(v => Number(v.toFixed(2))),
+              backgroundColor: 'rgba(0, 229, 255, 0.85)',
+              hoverBackgroundColor: '#00e5ff',
+              borderRadius: { topLeft: 6, topRight: 6 },
+              stack: 'usage'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              position: 'top',
+              align: 'end',
+              labels: { color: '#e9e4f5', font: { family: 'Inter', size: 12, weight: '600' }, boxWidth: 12, usePointStyle: true, pointStyle: 'rectRounded' }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(16, 0, 43, 0.95)',
+              titleColor: '#ffffff',
+              bodyColor: '#e9e4f5',
+              borderColor: 'rgba(255,255,255,0.15)',
+              borderWidth: 1,
+              padding: 12,
+              callbacks: {
+                footer: (items) => {
+                  const total = items.reduce((sum, item) => sum + item.parsed.y, 0);
+                  return `Total: ${total.toFixed(2)} kWh`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              stacked: true,
+              grid: { display: false },
+              ticks: { color: '#b8a9d9', font: { family: 'Inter', size: 12 } }
+            },
+            y: {
+              stacked: true,
+              grid: { color: 'rgba(255, 255, 255, 0.07)' },
+              ticks: {
+                color: '#b8a9d9',
+                font: { family: 'Inter', size: 11 },
+                callback: (val) => `${val} kWh`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // --- CSV Export ---
+    downloadCsvBtn.addEventListener('click', () => {
+      if (rawReadings.length === 0) return;
+
+      let csvContent = '';
+      if (fuelType === 'gas') {
+        const convertM3 = gasUnitMode.value === 'smets2';
+        const header = 'interval_start,interval_end,raw_consumption,consumption_kwh';
+        const rows = rawReadings.map(item => {
+          const rawVal = Number(item.consumption) || 0;
+          const kwhVal = convertM3 ? (rawVal * GAS_M3_TO_KWH).toFixed(4) : rawVal;
+          return `${item.interval_start},${item.interval_end},${rawVal},${kwhVal}`;
+        });
+        csvContent = [header, ...rows].join('\n');
+      } else {
+        const startMins = timeToMinutes(nightStartInput.value || '00:30');
+        const endMins = timeToMinutes(nightEndInput.value || '05:30');
+
+        const header = 'interval_start,interval_end,consumption_kwh,period';
+        const rows = rawReadings.map(item => {
+          const period = isNightPeriod(item.interval_start, startMins, endMins) ? 'Night' : 'Day';
+          return `${item.interval_start},${item.interval_end},${item.consumption},${period}`;
+        });
+        csvContent = [header, ...rows].join('\n');
+      }
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `octopus_${fuelType}_${startDateInput.value}_to_${endDateInput.value}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
